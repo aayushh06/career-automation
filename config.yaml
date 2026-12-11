@@ -1,0 +1,65 @@
+# ============================================================
+# Career Automation configuration - edit this file, not the code
+# ============================================================
+
+profile:
+  sender_name: "Aayush Sharma"
+  sender_title: "Java Backend Developer & Automation Specialist"
+  skills: "Java, Spring Boot, Spring Data JPA, Hibernate, MySQL, REST APIs, Python/Playwright, React/Angular, AWS & Azure DP-100"
+  phone: "+91-8347090460"              # update with your phone number
+  email: ""                            # leave blank to use SMTP_EMAIL from .env
+  portfolio_url: "https://github.com/aayushh06"
+  linkedin_profile_url: "https://www.linkedin.com/in/aayushhsharma"
+  resume_path: "./aayush-sharma.pdf"   # attached to every email
+
+search:
+  roles:
+    - "Java Backend Developer"
+    - "Automation Specialist"
+    - "Python Developer"
+  locations: ["Pune", "Bangalore", "Hyderabad", "Ahmedabad", "Gurgaon", "Remote", "India"]
+  # india_it = small/mid IT companies in Indian tech hubs (Pune, Bangalore, Hyderabad, Ahmedabad, Gurgaon)
+  # hn_hiring = HN "Who is hiring", remotive/arbeitnow = public job APIs, custom = custom_companies.txt
+  sources: ["linkedin_posts", "india_it", "hn_hiring", "remotive", "arbeitnow", "custom"]
+  custom_companies_file: "./custom_companies.txt"
+  allow_generic_inbox: false           # allow info@/contact@/hello@ addresses
+  max_leads_to_scan: 45                # max companies to crawl per run
+
+email:
+  enabled: true
+  smtp_host: "smtp.gmail.com"
+  smtp_port: 465
+  daily_limit: 15
+  min_delay_sec: 20
+  max_delay_sec: 45
+  subject_template: "Application for {role} at {company_name} - {sender_name}"
+  body_template: |
+    Dear {company_name} Hiring Team,
+
+    I am writing to express my interest in {role} roles at {company_name}. At TCS, I build enterprise backend services using Java, Spring Boot, Spring Data JPA, Hibernate, and MySQL, with hands-on experience in API design, authentication, relational data modeling, and process automation.
+
+    {domain_hook}
+
+    Please find my resume attached. I would be glad to connect and discuss how I can support your engineering roadmap.
+
+    Best regards,
+    {sender_name}
+    Email: {sender_email}
+    Mobile: {phone}
+    LinkedIn: {linkedin_profile_url}
+    GitHub: {portfolio_url}
+
+linkedin:
+  enabled: true
+  default_count: 25                    # how many connections to message per run (20-30/day)
+  daily_limit: 30                      # hard safety cap per day
+  headless: false
+  profile_dir: "./.browser_profile"    # keeps you logged in between runs
+  min_delay_sec: 20
+  max_delay_sec: 45
+  message_template: |
+    Hi {first_name}, I'm {sender_name}, a Software Developer currently at TCS where I build enterprise backend services using Java, Spring Boot, Spring Data JPA, Hibernate, and MySQL, alongside Python/Playwright & Power Platform automation.
+
+    {domain_hook}
+
+    I've attached my resume for your reference—would love to connect if there are any Backend / Java / Full-Stack openings at {company_name}. Thank you!

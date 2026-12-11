@@ -1,0 +1,8 @@
+# Optional: add companies you want to target. One per line. Lines starting with # are ignored.
+# Formats:
+#   domain_or_url
+#   Company Name, URL_or_Domain, Role Title
+#
+# Examples:
+# stripe.com
+# Acme Corp, https://acme.com/careers, Backend Engineer

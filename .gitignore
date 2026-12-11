@@ -1,0 +1,8 @@
+.venv/
+.env
+.browser_profile/
+data/
+__pycache__/
+*.pyc
+*.pdf
+resume.pdf
