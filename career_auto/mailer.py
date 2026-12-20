@@ -9,23 +9,25 @@ from email.message import EmailMessage
 
 from .config import AppConfig, render_template, tailor_domain_hook
 from .db import StateDB
+from .discovery import is_excluded_domain
+from .personalizer import generate_cold_email
 
 
-def _build_message(config: AppConfig, lead) -> EmailMessage:
+def _build_message(config: AppConfig, lead, log_fn=print) -> EmailMessage:
     p = config.profile
-    ctx = dict(company_name=lead.company_name,
-               role=lead.role_title or (config.search.roles[0] if config.search.roles else "an engineering role"),
-               sender_name=p.sender_name, sender_title=p.sender_title,
-               skills=p.skills, phone=p.phone,
-               sender_email=p.email or config.smtp_email,
-               domain_hook=tailor_domain_hook(lead.company_name, f"{lead.role_title} {lead.raw_text}"),
-               portfolio_url=p.portfolio_url, linkedin_profile_url=p.linkedin_profile_url,
-               careers_url=lead.careers_url or "")
+    role = lead.role_title or (config.search.roles[0] if config.search.roles else "an engineering role")
+    subject, body = generate_cold_email(
+        config,
+        company_name=lead.company_name,
+        role=role,
+        raw_context=getattr(lead, "raw_text", "") or "",
+        log_fn=log_fn,
+    )
     msg = EmailMessage()
-    msg["Subject"] = render_template(config.email.subject_template, **ctx)
+    msg["Subject"] = subject
     msg["From"] = f"{p.sender_name} <{config.smtp_email}>" if config.smtp_email else p.sender_name
     msg["To"] = lead.hr_email
-    msg.set_content(render_template(config.email.body_template, **ctx))
+    msg.set_content(body)
     resume = config.path(p.resume_path)
     if resume.is_file():
         ctype, _ = mimetypes.guess_type(str(resume))
@@ -88,8 +90,19 @@ def run_email_pipeline(config: AppConfig, db: StateDB, leads: list, careers_only
     elif config.profile.resume_path:
         log_fn(f"  [warn] Resume file not found at {resume} - emails will send without attachment.")
 
-    todo = [l for l in leads if l.hr_email and not db.is_email_contacted(l.hr_email)
-            and not (l.domain and db.is_domain_contacted(l.domain))]
+    todo = []
+    for l in leads:
+        if not l.hr_email:
+            continue
+        qid = getattr(l, "db_id", None)
+        bad = (is_excluded_domain(l.hr_email, config.search.excluded_domains)
+               or db.is_email_contacted(l.hr_email)
+               or (not qid and l.domain and db.is_domain_contacted(l.domain)))
+        if bad:
+            if qid and not dry_run:  # queued row can never be sent: retire it so it doesn't clog the queue
+                db.update_contact_status(qid, "skipped", "excluded or already contacted")
+            continue
+        todo.append(l)
     if not todo:
         log_fn("No new emailable companies found this run.")
         return result
@@ -100,9 +113,9 @@ def run_email_pipeline(config: AppConfig, db: StateDB, leads: list, careers_only
 
     if dry_run:
         for l in todo:
-            msg = _build_message(config, l)
+            msg = _build_message(config, l, log_fn=log_fn)
             log_fn(f"[DRY-RUN EMAIL] To: {l.hr_email} | Company: {l.company_name} | "
-                   f"Subject: {msg['Subject']}")
+                   f"Subject: {msg['Subject']}\n{msg.get_body().get_content()}\n")
             result["sent"] += 1
         return result
 
@@ -132,14 +145,21 @@ def run_email_pipeline(config: AppConfig, db: StateDB, leads: list, careers_only
     try:
         for i, l in enumerate(todo):
             try:
-                server.send_message(_build_message(config, l))
-                db.record_company_contact(l.company_name, "sent", l.domain, l.role_title,
-                                          l.source, l.careers_url, l.hr_email)
+                msg = _build_message(config, l, log_fn=log_fn)
+                server.send_message(msg)
+                if getattr(l, "db_id", None):
+                    db.update_contact_status(l.db_id, "sent")
+                else:
+                    db.record_company_contact(l.company_name, "sent", l.domain, l.role_title,
+                                              l.source, l.careers_url, l.hr_email)
                 result["sent"] += 1
-                log_fn(f"[EMAIL SENT {result['sent']}/{len(todo)}] {l.company_name} <{l.hr_email}>")
+                log_fn(f"[EMAIL SENT {result['sent']}/{len(todo)}] {l.company_name} <{l.hr_email}> | Subject: {msg['Subject']}")
             except (smtplib.SMTPException, OSError) as e:
-                db.record_company_contact(l.company_name, "failed", l.domain, l.role_title,
-                                          l.source, l.careers_url, l.hr_email, error_msg=str(e))
+                if getattr(l, "db_id", None):
+                    db.update_contact_status(l.db_id, "failed", str(e)[:300])
+                else:
+                    db.record_company_contact(l.company_name, "failed", l.domain, l.role_title,
+                                              l.source, l.careers_url, l.hr_email, error_msg=str(e))
                 result["failed"] += 1
                 log_fn(f"[EMAIL FAILED] {l.company_name} <{l.hr_email}>: {e}")
             if i < len(todo) - 1:

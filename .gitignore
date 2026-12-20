@@ -1,6 +1,8 @@
 .venv/
 .env
 .browser_profile/
+.vscode/
+config.local.yaml
 data/
 __pycache__/
 *.pyc

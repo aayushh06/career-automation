@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # One-click launcher: bootstraps the environment on first run, then runs main.py.
-#   ./run.sh                      daily run (emails + LinkedIn)
-#   ./run.sh --dry-run            preview only
-#   ./run.sh --linkedin-count 20  override LinkedIn people count
+#   ./run.sh                         daily run (emails + LinkedIn)
+#   ./run.sh fetch --limit 25        fetch & verify hiring email addresses (no sending)
+#   ./run.sh --only-email --dry-run  preview AI-generated subjects & emails before sending
+#   ./run.sh --dry-run               preview full run
+#   ./run.sh --linkedin-count 20     override LinkedIn people count
 #   ./run.sh ui | login | status | install-shortcut
 set -e
 cd "$(dirname "$(readlink -f "$0")")"

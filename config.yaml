@@ -3,44 +3,54 @@
 # ============================================================
 
 profile:
-  sender_name: "Aayush Sharma"
-  sender_title: "Java Backend Developer & Automation Specialist"
-  skills: "Java, Spring Boot, Spring Data JPA, Hibernate, MySQL, REST APIs, Python/Playwright, React/Angular, AWS & Azure DP-100"
-  phone: "+91-8347090460"              # update with your phone number
+  sender_name: "Your Name"             # or set in gitignored config.local.yaml
+  sender_title: "Java Backend Developer, Automation Specialist & AI Engineer"
+  skills: "Java, Spring Boot, Spring Security, Hibernate/JPA, MySQL, REST APIs, Python, Playwright, Selenium, Machine Learning, NLP, LLMs, RAG, Agentic AI, ReactJS"
+  phone: ""                            # set in config.local.yaml (gitignored)
   email: ""                            # leave blank to use SMTP_EMAIL from .env
-  portfolio_url: "https://github.com/aayushh06"
-  linkedin_profile_url: "https://www.linkedin.com/in/aayushhsharma"
-  resume_path: "./aayush-sharma.pdf"   # attached to every email
+  portfolio_url: ""                    # e.g. https://github.com/your-handle
+  linkedin_profile_url: ""             # e.g. https://www.linkedin.com/in/your-handle
+  resume_path: "./resume.pdf"          # attached to every email
+  agents_md_path: "~/.gemini/config/AGENTS.md"   # optional candidate context for AI personalization
 
 search:
   roles:
     - "Java Backend Developer"
     - "Automation Specialist"
-    - "Python Developer"
+    - "AI Engineer"
   locations: ["Pune", "Bangalore", "Hyderabad", "Ahmedabad", "Gurgaon", "Remote", "India"]
-  # india_it = small/mid IT companies in Indian tech hubs (Pune, Bangalore, Hyderabad, Ahmedabad, Gurgaon)
-  # hn_hiring = HN "Who is hiring", remotive/arbeitnow = public job APIs, custom = custom_companies.txt
-  sources: ["linkedin_posts", "india_it", "hn_hiring", "remotive", "arbeitnow", "custom"]
+  # Verified discovery sources: AI web search + curated Indian product/service companies + verified LinkedIn posts.
+  # (Optional extra sources: "custom", "hn_hiring", "remotive", "arbeitnow", "jobicy")
+  sources: ["ai_search", "india_it", "linkedin_posts"]
   custom_companies_file: "./custom_companies.txt"
   allow_generic_inbox: false           # allow info@/contact@/hello@ addresses
-  max_leads_to_scan: 45                # max companies to crawl per run
+  max_leads_to_scan: 80                # max companies to crawl per run
+  ai_batch_size: 50                    # how many leads to queue per discovery batch
+  verify_companies: true               # verify every company is a known product/service firm with 500-1000+ employees
+  min_employees: 500                   # minimum headcount for verified companies
+  excluded_domains: []                 # add your current employer domain(s) in config.local.yaml
 
 email:
   enabled: true
   smtp_host: "smtp.gmail.com"
   smtp_port: 465
-  daily_limit: 15
+  daily_limit: 50
   min_delay_sec: 20
   max_delay_sec: 45
-  subject_template: "Application for {role} at {company_name} - {sender_name}"
+  use_ai_personalization: true         # personalize subject & cold email per company/role using LLM + AGENTS.md + resume projects
+  subject_template: "Inquiry Regarding {role} Opportunities at {company_name} - {sender_name}"
   body_template: |
     Dear {company_name} Hiring Team,
 
-    I am writing to express my interest in {role} roles at {company_name}. At TCS, I build enterprise backend services using Java, Spring Boot, Spring Data JPA, Hibernate, and MySQL, with hands-on experience in API design, authentication, relational data modeling, and process automation.
+    I am {sender_name}, a {sender_title}, reaching out to inquire about {role} opportunities (Java Backend Developer, Automation Specialist, or AI Engineer roles) at {company_name}. My core technical experience spans {skills}.
 
-    {domain_hook}
+    I approach engineering challenges from first principles, identifying operational bottlenecks and designing scalable systems end to end before implementation. Every major project on my resume was conceptualized and built from scratch:
 
-    Please find my resume attached. I would be glad to connect and discuss how I can support your engineering roadmap.
+    - Assist (Enterprise Workflow & RBAC Platform): Architected a Java/Spring Boot + ReactJS platform backed by a normalized 16+ table MySQL schema with JWT/RBAC security, server-side pagination, and automated document/mailer workflows.
+    - Employee Safety Workflow Portal: Built a portal digitizing after-hours requests using dynamic forms, employee DB integration, RBAC, and automated stakeholder routing.
+    - Enterprise Browser & Workflow Automation Framework: Built a modular Python, Playwright, and Selenium (Page Object Model) framework that reduced end-to-end execution from ~60 minutes to ~5 minutes (92% reduction; 12x faster) and saved ~20 hours/week for 50+ users.
+
+    I have attached my resume for your consideration and would welcome the opportunity to connect for a brief discussion if there is a relevant opening on your team.
 
     Best regards,
     {sender_name}
@@ -51,15 +61,16 @@ email:
 
 linkedin:
   enabled: true
-  default_count: 25                    # how many connections to message per run (20-30/day)
-  daily_limit: 30                      # hard safety cap per day
+  default_count: 20                    # how many NEW connections to message per run
+  daily_limit: 20                      # hard safety cap per day
+  skip_existing_chats: true            # skip anyone you already have a chat thread with
+  max_pages_per_run: 60                # max search pages to scan per run
   headless: false
   profile_dir: "./.browser_profile"    # keeps you logged in between runs
   min_delay_sec: 20
   max_delay_sec: 45
+  use_ai_personalization: true         # personalize 2-paragraph DMs per company using AGENTS.md + LLM
   message_template: |
-    Hi {first_name}, I'm {sender_name}, a Software Developer currently at TCS where I build enterprise backend services using Java, Spring Boot, Spring Data JPA, Hibernate, and MySQL, alongside Python/Playwright & Power Platform automation.
+      Hi {first_name}, I'm {sender_name}, a {sender_title} working with Java, Spring Boot, Spring Data JPA, Hibernate, MySQL, Python/Playwright automation, and AI/LLM workflows.
 
-    {domain_hook}
-
-    I've attached my resume for your reference—would love to connect if there are any Backend / Java / Full-Stack openings at {company_name}. Thank you!
+      I've attached my resume for your reference and would love to connect if there are any Backend / Java / Automation / AI Engineering openings at {company_name}. Thank you!

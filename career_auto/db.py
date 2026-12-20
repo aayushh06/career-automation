@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS linkedin_messages (
     headline TEXT, message_text TEXT, status TEXT NOT NULL, error_msg TEXT,
     sent_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS kv_state (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS run_history (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     started_at TEXT NOT NULL, finished_at TEXT, mode TEXT NOT NULL,
@@ -46,6 +51,22 @@ class StateDB:
         self.conn.execute("PRAGMA journal_mode=WAL;")
         self.conn.executescript(SCHEMA)
         self.conn.commit()
+
+    def close(self) -> None:
+        with self._lock:
+            try:
+                self.conn.close()
+            except Exception:
+                pass
+
+    # ---------- key/value cursor ----------
+    def get_state(self, key: str, default: str = "") -> str:
+        rows = self._q("SELECT value FROM kv_state WHERE key=?", (key,))
+        return rows[0]["value"] if rows else default
+
+    def set_state(self, key: str, value: str) -> None:
+        self._x("INSERT OR REPLACE INTO kv_state (key,value,updated_at) VALUES (?,?,?)",
+                (key, str(value), _now()))
 
     def _q(self, sql, params=()):
         with self._lock:
@@ -82,6 +103,51 @@ class StateDB:
             (company_name, domain, role_title, source, careers_url, hr_email, status,
              error_msg, now, now if status == "sent" else None))
         return cur.lastrowid
+
+    # ---------- persistent email queue ----------
+    def is_email_known(self, email: str) -> bool:
+        return bool(self._q(
+            "SELECT 1 FROM company_contacts WHERE LOWER(hr_email)=? "
+            "AND status IN ('sent','queued') LIMIT 1", (email.lower(),)))
+
+    def is_domain_known(self, domain: str, cooldown_days: int = 60) -> bool:
+        return bool(self._q(
+            "SELECT 1 FROM company_contacts WHERE LOWER(domain)=? AND (status='queued' OR "
+            "(status='sent' AND sent_at >= datetime('now','localtime',?))) LIMIT 1",
+            (domain.lower(), f"-{int(cooldown_days)} days")))
+
+    def enqueue_company_lead(self, company_name: str, hr_email: str, domain: str | None = None,
+                             role_title: str = "", source: str = "pasted",
+                             careers_url: str | None = None, dedup_domain: bool = True) -> bool:
+        if not hr_email or self.is_email_known(hr_email):
+            return False
+        if dedup_domain and domain and self.is_domain_known(domain):
+            return False
+        self._x(
+            "INSERT INTO company_contacts (company_name,domain,role_title,source,careers_url,"
+            "hr_email,status,error_msg,created_at,sent_at) VALUES (?,?,?,?,?,?,'queued',NULL,?,NULL)",
+            (company_name, domain, role_title, source, careers_url, hr_email.lower(), _now()))
+        return True
+
+    def get_queued_leads(self, limit: int = 50) -> list:
+        rows = self._q(
+            "SELECT * FROM company_contacts WHERE status='queued' AND hr_email IS NOT NULL "
+            "ORDER BY CASE WHEN source IN ('pasted','custom') THEN 0 ELSE 1 END, id ASC LIMIT ?",
+            (limit,))
+        return [dict(r) for r in rows]
+
+    def update_contact_status(self, contact_id: int, status: str, error_msg: str | None = None) -> None:
+        self._x("UPDATE company_contacts SET status=?, sent_at=?, error_msg=? WHERE id=?",
+                (status, _now() if status == "sent" else None, error_msg, contact_id))
+
+    def count_queued_emails(self) -> int:
+        return self._q("SELECT COUNT(*) c FROM company_contacts WHERE status='queued'")[0]["c"]
+
+    def get_known_domains(self, limit: int = 250) -> list:
+        rows = self._q("SELECT DISTINCT LOWER(domain) d FROM company_contacts "
+                       "WHERE status IN ('sent','queued') AND domain IS NOT NULL AND domain!='' LIMIT ?",
+                       (limit,))
+        return [r["d"] for r in rows]
 
     def count_emails_sent_today(self) -> int:
         return self._q("SELECT COUNT(*) c FROM company_contacts WHERE status='sent' "
@@ -122,6 +188,11 @@ class StateDB:
             "emails_total": one("SELECT COUNT(*) FROM company_contacts WHERE status='sent'"),
             "careers_total": one("SELECT COUNT(*) FROM company_contacts WHERE status='careers_only'"),
             "linkedin_total": one("SELECT COUNT(*) FROM linkedin_messages WHERE status='sent'"),
+            "emails_queued": self.count_queued_emails(),
+            "linkedin_skipped": one("SELECT COUNT(*) FROM linkedin_messages "
+                                    "WHERE status='skipped_existing_chat'"),
+            "linkedin_page": int(self.get_state("li_page_num", "1") or "1"),
+            "linkedin_shard": int(self.get_state("li_shard_idx", "0") or "0"),
         }
 
     def get_recent_activity(self, limit: int = 25) -> dict:

@@ -77,16 +77,25 @@ class ProfileConfig:
     portfolio_url: str = ""
     linkedin_profile_url: str = ""
     resume_path: str = "./resume.pdf"
+    agents_md_path: str = "~/.gemini/config/AGENTS.md"
 
 
 @dataclass
 class SearchConfig:
-    roles: list = field(default_factory=lambda: ["Software Engineer"])
+    roles: list = field(default_factory=lambda: [
+        "Java Backend Developer",
+        "Automation Specialist",
+        "AI Engineer",
+    ])
     locations: list = field(default_factory=list)
-    sources: list = field(default_factory=lambda: ["hn_hiring", "remotive", "arbeitnow", "custom"])
+    sources: list = field(default_factory=list)
     custom_companies_file: str = "./custom_companies.txt"
     allow_generic_inbox: bool = False
-    max_leads_to_scan: int = 40
+    max_leads_to_scan: int = 80
+    ai_batch_size: int = 50
+    verify_companies: bool = True
+    min_employees: int = 500
+    excluded_domains: list = field(default_factory=lambda: ["tcs.com", "tataconsultancyservices.com"])
 
 
 @dataclass
@@ -94,22 +103,26 @@ class EmailConfig:
     enabled: bool = True
     smtp_host: str = "smtp.gmail.com"
     smtp_port: int = 465
-    daily_limit: int = 15
+    daily_limit: int = 50
     min_delay_sec: float = 20
     max_delay_sec: float = 45
-    subject_template: str = "Application for {role} at {company_name} - {sender_name}"
-    body_template: str = "Hi {company_name} team,\n\nI'd love to apply for {role}.\n\n{sender_name}"
+    use_ai_personalization: bool = True
+    subject_template: str = "Inquiry Regarding {role} Opportunities at {company_name} - {sender_name}"
+    body_template: str = "Hi {company_name} team,\n\nI'd love to explore {role} opportunities.\n\n{sender_name}"
 
 
 @dataclass
 class LinkedInConfig:
     enabled: bool = True
     default_count: int = 20
-    daily_limit: int = 25
+    daily_limit: int = 20
+    skip_existing_chats: bool = True
+    max_pages_per_run: int = 60
     headless: bool = False
     profile_dir: str = "./.browser_profile"
     min_delay_sec: float = 20
     max_delay_sec: float = 45
+    use_ai_personalization: bool = True
     message_template: str = "Hi {first_name}, I'm exploring opportunities - is your team hiring?"
 
 
@@ -122,6 +135,9 @@ class AppConfig:
     linkedin: LinkedInConfig
     smtp_email: str = ""
     smtp_password: str = ""
+    gemini_api_key: str = ""
+    openai_api_key: str = ""
+    perplexity_api_key: str = ""
 
     def path(self, p: str) -> Path:
         pp = Path(p).expanduser()
@@ -145,9 +161,17 @@ def load_config(config_path: Path | None = None) -> AppConfig:
     config_path = config_path or (BASE_DIR / "config.yaml")
     base_dir = config_path.parent
     load_dotenv(base_dir / ".env")
-    raw = {}
+    raw: dict = {}
     if config_path.is_file():
         raw = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+    local_path = base_dir / "config.local.yaml"
+    if local_path.is_file():
+        local_raw = yaml.safe_load(local_path.read_text(encoding="utf-8")) or {}
+        for section, vals in local_raw.items():
+            if isinstance(vals, dict) and isinstance(raw.get(section), dict):
+                raw[section] = {**raw[section], **vals}
+            else:
+                raw[section] = vals
     return AppConfig(
         base_dir=base_dir,
         profile=_build(ProfileConfig, raw.get("profile")),
@@ -156,4 +180,7 @@ def load_config(config_path: Path | None = None) -> AppConfig:
         linkedin=_build(LinkedInConfig, raw.get("linkedin")),
         smtp_email=os.environ.get("SMTP_EMAIL", "").strip(),
         smtp_password=os.environ.get("SMTP_APP_PASSWORD", "").replace(" ", "").strip(),
+        gemini_api_key=os.environ.get("GEMINI_API_KEY", "").strip(),
+        openai_api_key=os.environ.get("OPENAI_API_KEY", "").strip(),
+        perplexity_api_key=os.environ.get("PERPLEXITY_API_KEY", "").strip(),
     )
